@@ -1,5 +1,6 @@
 import random
 from bisect import bisect_left
+from math import gcd
 
 import linear_recurrence
 import ntt
@@ -19,6 +20,8 @@ from partial_persistent_union_find import PartialPersistentUnionFind
 from persistent_segtree import PersistentSegTree
 from rectangle_sum import RectangleSum
 from rectangle_sum_static import rectangle_sum_static
+from segtree_2d import SegTree2D
+from segtree_2d_compressed import SegTree2DCompressed
 from segtree_beats import SegTreeBeats
 from slope_trick import SlopeTrick
 from suffix_automaton import SuffixAutomaton
@@ -576,3 +579,49 @@ def test_ntt_can_replace_acl(monkeypatch):
     old = linear_recurrence.recurrence_kth(c, a, 10 ** 18)
     monkeypatch.setattr(linear_recurrence, "convolution", ntt.convolution)
     assert linear_recurrence.recurrence_kth(c, a, 10 ** 18) == old
+
+
+def test_segtree_2d():
+    for op, e in ((gcd, 0), (min, 100), (lambda x, y: x + y, 0)):
+        for _ in range(80):
+            h, w = random.randint(1, 6), random.randint(1, 6)
+            g = [[random.randint(1, 30) for _ in range(w)] for _ in range(h)]
+            s = SegTree2D(op, e, g)
+            for _ in range(10):
+                x, y, v = random.randrange(h), random.randrange(w), random.randint(1, 30)
+                s.set(x, y, v)
+                g[x][y] = v
+                assert s.get(x, y) == v
+                x1, x2 = lr(h)
+                y1, y2 = lr(w)
+                res = e
+                for row in g[x1:x2]:
+                    for v in row[y1:y2]:
+                        res = op(res, v)
+                assert s.prod(x1, y1, x2, y2) == res
+
+
+def test_segtree_2d_compressed():
+    for op, e in ((gcd, 0), (min, 10 ** 9), (max, -10 ** 9), (lambda x, y: x + y, 0)):
+        for _ in range(150):
+            w = random.choice([3, 8, 10 ** 9])
+            xy = [(random.randint(-w, w), random.randint(-w, w)) for _ in range(random.randint(0, 12))]
+            init = [(x, y, random.choice([e, random.randint(1, 30)])) for x, y in xy]
+            s = SegTree2DCompressed(op, e, init)
+            d = {}
+            for x, y, v in init:
+                d[x, y] = op(d.get((x, y), e), v)
+            for _ in range(15):
+                if xy:
+                    x, y = random.choice(xy)
+                    d[x, y] = random.choice([e, random.randint(1, 30)])
+                    s.set(x, y, d[x, y])
+                    assert s.get(x, y) == d[x, y]
+                xs = [p[0] for p in xy] + [-w - 1, w + 1]
+                ys = [p[1] for p in xy] + [-w - 1, w + 1]
+                x1, x2, y1, y2 = [random.choice(c) + random.randint(0, 1) for c in (xs, xs, ys, ys)]
+                res = e
+                for (x, y), v in d.items():
+                    if x1 <= x < x2 and y1 <= y < y2:
+                        res = op(res, v)
+                assert s.prod(x1, y1, x2, y2) == res
